@@ -1,7 +1,9 @@
 <!doctype html><html><head><meta charset="utf-8"><title>Whistle promo video</title>
 <!--
-  The whistle promo video (1920×1080, 34 s), drawn in HTML. A dull TYPE screen, Ctrl+Space, a keycap warp that
-  slows into an orbit around the Herdr window, seven commands whose keys fly out of the orbit to where they act,
+  The whistle promo video (1920×1080, 35.2 s), drawn in HTML. It opens on the end card (Reddit's preview is the first
+  frame), flash-cuts to a dull TYPE MODE screen, Ctrl+Space, a keycap warp, the window flying back in grey onto its
+  status-bar badge, which flips TYPE → WHISTLE as the window lights up, the camera pulling back into a keycap orbit
+  around the Herdr window, seven commands whose keys fly out of the orbit to where they act,
   `i` back to typing, the combo counter rolling to ∞ with a burst of keys, a second Ctrl+Space, and the title card.
   Sound: 8bit-sfx one-shots (baked into video-sfx.js by video-sfx-bake.mjs) for the clicks, sequenced into the
   Orbit theme for the music; the music's clock follows the video (every key press a beat, every command a bar).
@@ -82,6 +84,8 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 .hud{font-size:30px;font-weight:800;letter-spacing:1px;white-space:nowrap}.hud b{color:var(--accent);font-size:56px}
 .banner{font-size:72px;font-weight:800;padding:18px 40px;background:var(--fg);color:#101114;box-shadow:14px 14px 0 var(--deep);white-space:nowrap}
 .banner em{font-style:normal;color:var(--deep)}
+.stamp{font-size:120px;font-weight:800;letter-spacing:4px;padding:32px 72px 40px;background:var(--accent);color:#101114;box-shadow:32px 32px 0 var(--deep),0 0 120px rgba(185,163,227,.6);white-space:nowrap}
+.ring{width:320px;height:140px;border:8px solid var(--accent)}
 .hud .inf{font-size:1.6em;line-height:0;vertical-align:-.08em}
 
 /* player controls: not part of the video */
@@ -93,7 +97,10 @@ html,body{margin:0;height:100%;background:#000;overflow:hidden}
 <div id="bar"><button id="play">❚❚</button><button id="rst">⟲</button><input id="scrub" type="range" min="0" step="0.01"><span id="tm">0.0s</span><span id="sfxhint">click for sound</span></div>
 <script src="video-sfx.js"></script>
 <script>
-const W=1920,H=1080,DUR=34,TAIL=1.2;   // TAIL: the end card holds while the last chord rings out
+const W=1920,H=1080,TAIL=1.2;   // TAIL: the end card holds while the last chord rings out
+// story time runs 0..STORY as the action happens; the video opens on the end card for OPEN seconds before it
+const OPEN=1.2,STORY=34,DUR=OPEN+STORY;
+const MODE_ON=6.95;   // when the top-left WHISTLE MODE badge appears, after the camera pulls back from the bar's badge
 const $=(tag,cls,html)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(html!=null)e.innerHTML=html;return e};
 const add=(p,e)=>(p.append(e),e);
 const clamp=(x,a=0,b=1)=>Math.max(a,Math.min(b,x));
@@ -101,7 +108,6 @@ const seg=(t,a,b)=>clamp((t-a)/(b-a));
 const lerp=(a,b,p)=>a+(b-a)*p;
 const eio=p=>p<.5?4*p*p*p:1-Math.pow(-2*p+2,3)/2;
 const eout=p=>1-Math.pow(1-p,3);
-const backOut=(p,c=1.2)=>1+(c+1)*Math.pow(p-1,3)+c*Math.pow(p-1,2);
 const steps=(p,n)=>Math.ceil(p*n)/n;           // chunky, game-like motion
 const snap=v=>Math.round(v/4)*4;                // positions on a 4 px grid
 const rng=s=>()=>{s|=0;s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
@@ -142,8 +148,11 @@ function makeHerdr(S,w,h){
   const memo={};
   const setHTML=(k,node,html)=>{if(memo[k]!==html){memo[k]=html;node.innerHTML=html}};
   const rects=s=>{const L=LAYOUTS[s.layout||'one'],f=s.focus||0;return L.map((r,i)=>s.zoom?(i===f?[0,0,1,1,1]:[...r.slice(0,4),0]):r)};
-  return {el,set(s,from,p=1){
-    const w=!!s.whistle,f=s.focus||0;
+  let bAt=null;
+  const api={el,forceType:false,
+    badgeAt(){if(!bAt)bAt={dx:badge.offsetLeft+badge.offsetWidth/2-w/2,dy:badge.offsetTop+badge.offsetHeight/2-h/2};return bAt},
+    set(s,from,p=1){
+    const w=!!s.whistle&&!api.forceType,f=s.focus||0;
     el.classList.toggle('w',w);
     setHTML('b',badge,w?'WHISTLE':'TYPE');
     setHTML('l',lbl,w?`Terminal · pane ${f+1}`:'Terminal · zsh');
@@ -154,6 +163,7 @@ function makeHerdr(S,w,h){
       pn.classList.toggle('f',w&&i===f);pn.classList.toggle('foc',i===f);setHTML('p'+i,pn,body[i](s.typed||'',s.fresh))});
     hints.style.display=s.hints?'block':'none';pal.style.display=s.palette?'block':'none';
   }};
+  return api;
 }
 const typing=(t,a,str,cps=14)=>str.slice(0,clamp(Math.floor((t-a)*cps),0,str.length));
 
@@ -236,10 +246,10 @@ function makeCommandRun(S,hz,seqs,o){
 }
 // the WHISTLE MODE / TYPE MODE badge above the demo
 function makeModeHud(S){
-  const el=add(S,$('div','abs modehud'));let last=null,since=-1;
-  return(t,whistle,o,y,at)=>{const k=whistle?'w':'t';if(k!==last){last=k;
-      el.innerHTML=whistle?'<span class="mode">WHISTLE MODE</span><span class="sub">the keyboard drives Herdr</span>':'<span class="mode t">TYPE MODE</span><span class="sub">the keyboard types again</span>'}
-    since=at;const p=seg(t,since,since+.25);put(el,180,y,{ax:0,s:p<1?lerp(1.3,1,steps(eout(p),4)):1,o,z:160})};
+  const el=add(S,$('div','abs modehud'));let last=null;
+  const L={w:'<span class="mode">WHISTLE MODE</span><span class="sub">the keyboard drives Herdr</span>',t:'<span class="mode t">TYPE MODE</span><span class="sub">the keyboard types again</span>',
+    t0:'<span class="mode t">TYPE MODE</span><span class="sub">the keyboard types into the terminal</span>'};
+  return(t,k,o,y,at)=>{if(k!==last){last=k;el.innerHTML=L[k]}const p=seg(t,at,at+.25);put(el,180,y,{ax:0,s:p<1?lerp(1.3,1,steps(eout(p),4)):1,o,z:160})};
 }
 
 // ---------- the video ----------
@@ -280,8 +290,16 @@ function makeVideo(S){
   // rushing past the camera: one accelerating move
   const past=(t,at,to=3.2)=>{const p=seg(t,at,at+.5);return{s:lerp(1,to,p*p*p),o:1-p*p}};
   const whistleAt=T(20.6);
+  // the switch to WHISTLE: the window flies in grey onto its bar's badge, which flips, rings and stamps WHISTLE MODE
+  const stamp=add(S,$('div','abs stamp','WHISTLE MODE'));
+  const ring=add(S,$('div','abs ring')),HUDX=306;   // HUDX: the centre of the top-left WHISTLE MODE badge
+  const BZ=2.6,BTX=420,BTY=880;                     // the close-up's zoom, and where the bar's badge sits on screen
+  const slam=(t,a,x,y,s1=1)=>{const p=seg(t,a,a+.25);return{x,y,s:s1*(p<1?lerp(2.2,1,steps(eout(p),5)):1),o:t>=a?1:0,z:178}};
+  const toHud=(t,b,c,x,y,s1)=>{const q=eio(seg(t,b,c));return{x:lerp(x,HUDX,q),y:lerp(y,HUDY,q),s:lerp(s1,.25,q),o:1,z:178}};
+  const drawStamp=t=>{if(t<5.9||t>=6.95){stamp.style.opacity=0;stamp.style.visibility='hidden';return}
+    const a=t<6.35?slam(t,5.9,1060,470,.7):toHud(t,6.35,6.95,1060,470,.7);put(stamp,a.x,a.y,a)};
   const upd=t=>{
-    const second=t>=10,fl=second?FL2:3.15,sh=shake(t,fl,.3,10);
+    const second=t>=10,fl=second?FL2:3.15,sh=shake(t,fl,.3,10)+shake(t,5.9,.25,6);
     bg.style.opacity=t>=3.15?1:0;flashAt(flash,t,fl,.22);
     const fin=eio(seg(t,FL2+.3,FL2+1.2));
     // Ctrl+Space, big in the centre, both times; the second one then shrinks into the title
@@ -289,12 +307,19 @@ function makeVideo(S){
     if(!second){const q=t<3.15?{s:1,o:1}:past(t,3.15,3.6);put(combo.el,960,yIn,{s:1.8*q.s,o:ce>0?q.o:0,z:160});combo.set(seg(t,2.85,2.95),seg(t,3.05,3.15))}
     else{put(combo.el,960,lerp(yIn,820,fin),{s:lerp(1.8,1,fin),o:ce>0?1:0,z:160});combo.set(t<FL2+.3?seg(t,FL2-.3,FL2-.2):0,t<FL2+.3?seg(t,FL2-.15,FL2-.05):0)}
     if(t<5.25)hz.set({whistle:t>=3.15,typed:typing(t,.4,'npm test')});
-    // the window rushes past into the warp, then flies back in while the warp is still slowing, with a soft overshoot
-    let hs=1,ho=1;
+    // the window rushes past into the warp, flies back in grey onto its bar's badge while the warp is still slowing,
+    // holds there while the badge flips to WHISTLE, then the camera pulls back
+    let hs=1,ho=1,hx=960,hy=WY;
     if(t<5.25){const q=t<3.15?{s:1,o:1}:past(t,3.15);hs=q.s;ho=q.o}
-    else if(t<6.0)hs=lerp(.05,1,backOut(seg(t,5.25,6.0)));
+    else if(t<6.95){const{dx,dy}=hz.badgeAt(),zx=BTX-dx*BZ,zy=BTY-dy*BZ;   // fly onto the bar's badge, hold, pull back
+      if(t<5.85){const p=eout(seg(t,5.25,5.85));hs=lerp(.05,BZ,p);hx=lerp(960,zx,p);hy=lerp(WY,zy,p)}
+      else if(t<6.35){hs=BZ;hx=zx;hy=zy}
+      else{const p=eio(seg(t,6.35,6.95));hs=lerp(BZ,1,p);hx=lerp(zx,960,p);hy=lerp(zy,WY,p)}
+      const rp=seg(t,5.9,6.4);put(ring,BTX+sh,BTY+sh,{s:lerp(1,3.2,eout(rp)),o:rp>0&&rp<1?1-rp:0,z:60})}
     else if(t>=FL2){const q=past(t,FL2);hs=q.s;ho=q.o}
-    put(hz.el,960+sh,(t<5.25?540:WY)+sh,{s:hs,o:ho,z:50});
+    if(t<5.9||t>=6.4){ring.style.opacity=0;ring.style.visibility='hidden'}
+    hz.forceType=t>=5.25&&t<5.9;   // the window comes back grey, and lights when its badge flips
+    put(hz.el,hx+sh,hy+sh,{s:hs,o:ho,z:50});
     warp(t);stars(t,5.6,1e9,(x,y)=>t>FL2+.5&&hideEnd(x,y));
     const hot=new Set(seqs.flatMap(q=>q.keys).filter(([k,at])=>t>=at-.55&&t<at+.15).map(([k])=>k));
     const g={t,phase:t,cx:lerp(960,END.cx,fin)+sh,cy:lerp(WY,END.cy,fin)+sh,radii:lerpRadii(HALO,END.radii,fin),tilt:lerp(0,END.tilt,fin),
@@ -302,7 +327,9 @@ function makeVideo(S){
       avoid:t<FL2?[800,430]:fin>.99?END.avoid:null,avoidK:seg(t,6.2,6.7)};
     orb.update(g);
     run(t,{from:k=>orb.pos(k,g)});
-    mode(t,t<whistleAt,t>=5.9&&t<FL2?1:0,HUDY,t<whistleAt?5.9:whistleAt);
+    if(t<3.15)mode(t,'t0',1,HUDY,0);
+    else mode(t,t<whistleAt?'w':'t',t>=MODE_ON&&t<FL2?1:0,HUDY,t<whistleAt?MODE_ON:whistleAt);
+    drawStamp(t);
     title(t,[FL2+1.0,FL2+1.4,FL2+1.9,FL2+2.5]);
     sparks.forEach(q=>{const p=seg(t,q.at,q.at+.7);if(p<=0||p>=1){q.el.style.opacity=0;return}
       const e=eout(p);
@@ -311,25 +338,31 @@ function makeVideo(S){
   // sound cues: what happens when, by name; SFX turns them into sounds
   const cues=[];const cue=(t,ev,x={})=>cues.push({t,ev,...x});
   [...'npm test'].forEach((_,i)=>cue(.4+(i+1)/14,'type',{i}));
-  cue(3.15,'music',{start:3.15,drop:FL2,end:DUR});
-  cue(2.0,'rise');cue(2.85,'ctrl');cue(3.05,'space');cue(3.15,'boom');cue(3.15,'warp');cue(5.25,'arrive');cue(HANDOFF,'orbit');cue(5.9,'badge');
+  cue(3.15,'music',{start:3.15,drop:FL2,end:STORY});
+  cue(2.0,'rise');cue(2.85,'ctrl');cue(3.05,'space');cue(3.15,'boom');cue(3.15,'warp');cue(5.25,'arrive');cue(HANDOFF,'orbit');cue(MODE_ON,'badge');
+  cue(5.9,'slam');cue(6.35,'whoosh');
   let ki=0;seqs.forEach((sq,si)=>{sq.keys.forEach(([k,at])=>{cue(at-.55,'fly',{k,i:ki});cue(at,'press',{k,i:ki++})});
     if(sq.cmd)cue(sq.last,'cmd',{i:si});else cue(sq.last,sq.keys[0][0]==='i'?'typemode':'close')});
   ROLL.forEach((_,i)=>cue(rollAt(i),'tick',{i}));cue(RF,'inf');
   cue(T(21.4),'banner');sparks.forEach((q,i)=>cue(q.at,'spark',{i}));
   cue(P2,'rise2');cue(FL2-.3,'ctrl');cue(FL2-.15,'space');cue(FL2,'boom2');[1.0,1.4,1.9,2.5].forEach((d,i)=>cue(FL2+d,'title',{i}));cue(FL2+2.5,'end');
-  upd.cues=cues.sort((a,b)=>a.t-b.t);return upd;
+  // story time → video time, and the cut out of the end card
+  const vc=cues.map(c=>{const o={...c,t:OPEN+c.t};if(c.ev==='music')Object.assign(o,{start:OPEN+c.start,drop:OPEN+c.drop,end:OPEN+c.end});return o});
+  vc.push({t:OPEN,ev:'cut'});
+  upd.cues=vc.sort((a,b)=>a.t-b.t);return upd;
 }
 
 // ---------- sound: 8bit-sfx one-shots, baked into video-sfx.js by video-sfx-bake.mjs ----------
 const st=n=>Math.pow(2,n/12),PENTA=[0,2,4,7,9,12,14,16,19,21,24,26];
-// clicks: a cue maps to [name, volume, {rate, lead}] or a list of them; lead = start that much early (swells that land on the beat)
+// clicks: a cue maps to [name, volume, {rate, lead, lp}] or a list of them; lead = start that much early (swells that land on the
+// beat), lp = through a low-pass at that many Hz (the warp's riser, which is hiss without it)
 const SFX={gain:.55,
   type:c=>[['ui_010','ui_059','ui_083','ui_113','ui_184'][c.i%5],.45],rise:['ui_006',.35],ctrl:['ui_088',.7],space:['ui_048',.8],
-  boom:[['impact_010',.7,{lead:.602}],['ui_000',.5]],warp:['riser_005',.45],arrive:['ui_015',.5],orbit:['rpg_menu-open',.6],badge:['ui_005',.7],
+  boom:[['impact_010',.7,{lead:.602}],['ui_000',.5]],warp:['riser_005',.45,{lp:1600}],arrive:['ui_015',.5],orbit:['rpg_menu-open',.6],badge:['ui_005',.7],
   fly:['ui_011',.3],press:['ui_036',.9],cmd:['ui_031',.3],close:['ui_002',.4],typemode:['ui_005',.6,{rate:st(-5)}],
   tick:c=>['ui_002',.35,{rate:st(c.i)}],inf:['ui_038',.8],banner:['ui_022',.8],spark:c=>['ui_011',.22,{rate:st(PENTA[c.i%12])}],
-  rise2:['ui_006',.4],boom2:[['impact_010',.7,{lead:.602}],['ui_004',.5]],title:c=>['ui_036',.8,{rate:st([0,4,7,12][c.i])}],end:['ui_097',.7]};
+  rise2:['ui_006',.4],boom2:[['impact_010',.7,{lead:.602}],['ui_004',.5]],title:c=>['ui_036',.8,{rate:st([0,4,7,12][c.i])}],end:['ui_097',.7],
+  slam:[['ui_038',.7],['ui_005',.6]],whoosh:['ui_011',.5],cut:['ui_000',.5]};
 
 // ---------- music: the Orbit theme. The video is fixed; the music's clock follows it ----------
 // Every key press is a beat, the gaps between presses set the tempo (it breathes between ~110 and ~135 BPM), and every
@@ -396,9 +429,11 @@ const SOUND=(()=>{
     const m=ac.createGain();m.gain.value=.55;m.connect(master);return{s,m}};
   const load=(ac,cache,n)=>{if(n in cache)return cache[n];const b64=(window.SFX_DATA||{})[n];if(!b64){console.warn('sfx not baked:',n);return cache[n]=null}
     const bin=atob(b64),b=ac.createBuffer(1,bin.length,22050),d=b.getChannelData(0);for(let i=0;i<bin.length;i++)d[i]=(bin.charCodeAt(i)-128)/128;return cache[n]=b};
-  const source=(ac,b,e,bus)=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=e.rate;g.gain.value=e.vol;s.connect(g).connect(e.bus==='m'?bus.m:bus.s);return s};
+  const source=(ac,b,e,bus)=>{const s=ac.createBufferSource(),g=ac.createGain();s.buffer=b;s.playbackRate.value=e.rate;g.gain.value=e.vol;
+    let n=s;if(e.lp){const f=ac.createBiquadFilter();f.type='lowpass';f.frequency.value=e.lp;f.Q.value=.7;n=n.connect(f)}
+    n.connect(g).connect(e.bus==='m'?bus.m:bus.s);return s};
   const expand=cues=>{const out=[];cues.forEach(c=>{if(c.ev==='music'){out.push(...musicEvents(c,cues));return}let v=SFX[c.ev];if(typeof v==='function')v=v(c);if(!v)return;
-      (Array.isArray(v[0])?v:[v]).forEach(([n,vol=1,o={}])=>out.push({t:c.t-(o.lead||0),n,vol:vol*SFX.gain,rate:o.rate||1}))});return out.sort((a,b)=>a.t-b.t)};
+      (Array.isArray(v[0])?v:[v]).forEach(([n,vol=1,o={}])=>out.push({t:c.t-(o.lead||0),n,vol:vol*SFX.gain,rate:o.rate||1,lp:o.lp}))});return out.sort((a,b)=>a.t-b.t)};
   const stop=()=>{on.forEach(s=>{try{s.stop()}catch{}});on=[]};
   return{
     unlocked:()=>!!ac&&ac.state==='running',
@@ -425,7 +460,11 @@ const scrub=document.getElementById('scrub'),tm=document.getElementById('tm'),pl
 if(qs.get('clean'))bar.style.display='none';
 let t=+(qs.get('t')||0),paused=qs.has('t'),last=performance.now();
 function fit(){const room=qs.get('clean')?0:60,s=Math.min(innerWidth/W,(innerHeight-room)/H);stage.style.transform=`translate(${(innerWidth-W*s)/2}px,${(innerHeight-room-H*s)/2}px) scale(${s})`}
-const update=makeVideo(stage);SOUND.setCues(update.cues);scrub.max=DUR;
+const story=makeVideo(stage);
+// the video: the end card for OPEN seconds (Reddit's preview frame), then the story, which flash-cuts in
+const ofl=add(stage,$('div','flash'));ofl.style.zIndex=300;
+const update=v=>{flashAt(ofl,v,OPEN,.3);story(v<OPEN?STORY:v-OPEN)};
+SOUND.setCues(story.cues);scrub.max=DUR;
 const setPaused=p=>{paused=p;play.textContent=p?'▶':'❚❚';SOUND.resync(t)};
 const gesture=()=>{SOUND.unlock();SOUND.resync(t)};addEventListener('pointerdown',gesture);addEventListener('keydown',gesture);
 play.onclick=()=>setPaused(!paused);document.getElementById('rst').onclick=()=>{t=0;setPaused(false)};

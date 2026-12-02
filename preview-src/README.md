@@ -10,9 +10,11 @@ with keycaps warping out of it, all in HTML. Edit them, then run `./render.sh` t
 
 ## Promo video
 
-`video.html` is the promo video (1920×1080, 34 s plus 1.2 s on the end card), drawn in HTML: Ctrl+Space
-warps a dull TYPE screen into a keycap orbit around Herdr, seven commands fly their keys out of the orbit to
-where they act, the combo counter rolls to ∞, and a second Ctrl+Space lands on the title card. Open it in a
+`video.html` is the promo video (1920×1080, 35.2 s, then 1.2 s while the last chord rings out), drawn in HTML. It opens on
+the end card for 1.2 s, since Reddit uses the first frame as the preview, then flash-cuts to a dull TYPE MODE
+screen. Ctrl+Space warps it away, the window flies back in grey onto its status-bar badge, the badge flips
+TYPE → WHISTLE as the window lights up, and the camera pulls back into a keycap orbit around Herdr. Seven
+commands fly their keys out of the orbit to where they act, the combo counter rolls to ∞, and a second Ctrl+Space lands on the title card. Open it in a
 browser to play it (click for sound; Space pauses, R restarts, the scrubber seeks, `?t=7` starts paused at
 7 s). The sound is [8bit-sfx](https://github.com/cportka/8bit-sfx) (MIT): the clicks, and the Orbit theme
 sequenced from its one-shots, whose clock follows the video so every key press is a beat and every command
